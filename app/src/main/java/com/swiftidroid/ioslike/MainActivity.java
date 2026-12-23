@@ -242,7 +242,7 @@ public class MainActivity extends Activity {
     private Button button(String title, Runnable action) {
         Button b = new Button(this);
         b.setText(title);
-        b.setTextAllCaps(false);
+        b.setAllCaps(false);
         b.setTextSize(15);
         b.setTextColor(Color.WHITE);
         b.setBackground(round(accent, 14));
