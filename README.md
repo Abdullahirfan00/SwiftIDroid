@@ -70,17 +70,17 @@ $env:Path = "$env:JAVA_HOME\bin;$env:Path"
 
 In `gradlew.bat --version`, verify the launcher and daemon JVM both report version 17. On Ubuntu/Debian, JDK 17 can be installed with `sudo apt install openjdk-17-jdk`; a common `JAVA_HOME` is `/usr/lib/jvm/java-17-openjdk-amd64`.
 
-The debug APK is written to `app/build/outputs/apk/debug/app-debug.apk`. The command-line release task produces an unsigned APK at `app/build/outputs/apk/release/app-release-unsigned.apk` unless signing environment variables are set. The Android Studio signing wizard can create a signed APK. Never commit the keystore or its passwords.
+The debug APK is written to `app/build/outputs/apk/debug/app-debug.apk` and is signed with the local Android debug key, so it can be installed for testing. Debug keys are not suitable for public releases or consistent app updates. The command-line release task produces an unsigned APK at `app/build/outputs/apk/release/app-release-unsigned.apk` unless signing environment variables are set. The Android Studio signing wizard can create a signed APK. Never commit the keystore or its passwords.
 
-### Public signed release from GitHub
+### GitHub builds and public signed releases
 
-The GitHub Actions release workflow requires a persistent signing key to produce an APK that Android users can install and update. Add these repository secrets under **Settings > Secrets and variables > Actions**:
+Pushes, manual workflow runs, and GitHub Releases build a signed release APK using the repository's persistent signing key. The workflow verifies the signature and uploads it as `SwiftIDroid-Android-APK`. Pull requests build a debug APK instead, without exposing signing secrets, and upload it as `SwiftIDroid-Android-APK-PR-Debug`. On the workflow run's summary page, download the relevant ZIP from the **Artifacts** section and extract the `.apk`. Signing requires these repository secrets under **Settings > Secrets and variables > Actions**:
 
 - `ANDROID_KEYSTORE_BASE64`: Base64-encoded `.jks` keystore.
 - `ANDROID_KEYSTORE_PASSWORD`: Keystore password.
 - `ANDROID_KEY_ALIAS`: Signing key alias.
 - `ANDROID_KEY_PASSWORD`: Signing key password.
 
-Create a GitHub Release from the repository's **Releases** page. Publishing the release starts the workflow; on success, Actions attaches the signed `app-release.apk` to that release. Keep a secure backup of the keystore and passwords: losing them prevents signing compatible updates.
+Create a GitHub Release from the repository's **Releases** page. Publishing the release starts the workflow; on success, Actions also attaches `app-release.apk` to that release. Keep a secure backup of the keystore and passwords: losing them prevents signing compatible updates.
 
 If Android Studio has not already configured the SDK path, let it create `local.properties`; do not commit that machine-specific file.
