@@ -411,18 +411,27 @@ public class MainActivity extends Activity {
         addBrowserControl(navigation, "↻", () -> { if (browser != null) browser.reload(); });
         page.addView(navigation, lp(-1, 44));
         gap(page, 8);
-        browser = new WebView(this);
-        browser.getSettings().setJavaScriptEnabled(true);
-        browser.getSettings().setDomStorageEnabled(true);
-        browser.setWebViewClient(new WebViewClient() {
-            @Override
-            public void onPageFinished(WebView view, String url) {
-                address.setText(url);
-            }
-        });
-        browser.setWebChromeClient(new WebChromeClient());
-        browser.loadUrl("https://www.google.com");
-        page.addView(browser, lp(-1, 520));
+        try {
+            browser = new WebView(this);
+            browser.getSettings().setJavaScriptEnabled(true);
+            browser.getSettings().setDomStorageEnabled(true);
+            browser.setWebViewClient(new WebViewClient() {
+                @Override
+                public void onPageFinished(WebView view, String url) {
+                    address.setText(url);
+                }
+            });
+            browser.setWebChromeClient(new WebChromeClient());
+            browser.loadUrl("https://www.google.com");
+            page.addView(browser, lp(-1, 520));
+        } catch (RuntimeException e) {
+            browser = null;
+            LinearLayout unavailable = cardView();
+            unavailable.addView(label("Browser unavailable", 18, true));
+            gap(unavailable, 6);
+            unavailable.addView(muted("WebView could not start on this device. Update Android System WebView, clear its app cache, or try again.", 14));
+            page.addView(unavailable, lp(-1, -2));
+        }
         address.setOnEditorActionListener((v, actionId, event) -> { loadUrl(address); return true; });
     }
 
@@ -437,6 +446,10 @@ public class MainActivity extends Activity {
     }
 
     private void loadUrl(EditText address) {
+        if (browser == null) {
+            Toast.makeText(this, "Browser is unavailable on this device.", Toast.LENGTH_LONG).show();
+            return;
+        }
         String value = address.getText().toString().trim();
         if (value.isEmpty()) return;
         if (!value.contains("://")) {
@@ -553,8 +566,13 @@ public class MainActivity extends Activity {
 
     private void releaseCamera() {
         if (camera != null) {
-            camera.release();
-            camera = null;
+            try {
+                camera.release();
+            } catch (RuntimeException ignored) {
+                // The camera may already have been released by the system.
+            } finally {
+                camera = null;
+            }
         }
     }
 
@@ -584,7 +602,13 @@ public class MainActivity extends Activity {
         if (android.os.Build.VERSION.SDK_INT >= 29) {
             values.put(MediaStore.Images.Media.RELATIVE_PATH, "Pictures/Swift iDroid");
         }
-        Uri destination = getContentResolver().insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values);
+        Uri destination;
+        try {
+            destination = getContentResolver().insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values);
+        } catch (RuntimeException e) {
+            Toast.makeText(this, "Photo could not be saved.", Toast.LENGTH_LONG).show();
+            return;
+        }
         if (destination == null) {
             Toast.makeText(this, "Photo could not be saved.", Toast.LENGTH_LONG).show();
             return;
@@ -821,6 +845,29 @@ public class MainActivity extends Activity {
         }
     }
 
+    private void clearAppCache() {
+        try {
+            if (browser != null) browser.clearCache(true);
+            android.webkit.CookieManager cookieManager = android.webkit.CookieManager.getInstance();
+            if (cookieManager != null) cookieManager.removeAllCookies(null);
+            deleteContents(getCacheDir());
+            deleteContents(getCodeCacheDir());
+            Toast.makeText(this, "App cache cleared.", Toast.LENGTH_LONG).show();
+        } catch (RuntimeException e) {
+            Toast.makeText(this, "The cache could not be cleared. Use Android app settings.", Toast.LENGTH_LONG).show();
+        }
+    }
+
+    private void deleteContents(java.io.File directory) {
+        if (directory == null || !directory.isDirectory()) return;
+        java.io.File[] files = directory.listFiles();
+        if (files == null) return;
+        for (java.io.File file : files) {
+            if (file.isDirectory()) deleteContents(file);
+            file.delete();
+        }
+    }
+
     private void showSettings() {
         beginPage("Settings", true);
         page.addView(label("Appearance", 20, true));
@@ -841,6 +888,14 @@ public class MainActivity extends Activity {
         });
         page.addView(themeRow, lp(-1, 76));
         gap(page, 22);
+        page.addView(label("App storage", 20, true));
+        gap(page, 8);
+        LinearLayout cacheRow = cardView();
+        cacheRow.addView(muted("Clear temporary app and WebView cache if Swift iDroid is not responding.", 14));
+        gap(cacheRow, 10);
+        cacheRow.addView(button("Clear cache", this::clearAppCache), lp(-1, 52));
+        page.addView(cacheRow, lp(-1, -2));
+        gap(page, 20);
         page.addView(label("About", 20, true));
         gap(page, 10);
         LinearLayout about = cardView();
@@ -896,10 +951,15 @@ public class MainActivity extends Activity {
         gap(page, 8);
         page.addView(button("Stop", () -> {
             if (player != null) {
-                if (playerPrepared) player.stop();
-                player.release();
-                player = null;
-                playerPrepared = false;
+                try {
+                    if (playerPrepared) player.stop();
+                } catch (RuntimeException ignored) {
+                    // The player may have become invalid while an audio file was loading.
+                } finally {
+                    player.release();
+                    player = null;
+                    playerPrepared = false;
+                }
             }
             TextView t = page.findViewWithTag("music_status");
             if (t != null) t.setText("Playback stopped");
@@ -1130,6 +1190,10 @@ public class MainActivity extends Activity {
         PendingIntent showIntent = PendingIntent.getActivity(this, 2, openApp,
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
         AlarmManager manager = (AlarmManager) getSystemService(ALARM_SERVICE);
+        if (manager == null) {
+            Toast.makeText(this, "Alarms are unavailable on this device.", Toast.LENGTH_LONG).show();
+            return;
+        }
         if (android.os.Build.VERSION.SDK_INT >= 31
                 && !manager.canScheduleExactAlarms()) {
             Intent settings = new Intent(android.provider.Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM);
@@ -1228,7 +1292,7 @@ public class MainActivity extends Activity {
         } else if (requestCode == PICK_PHOTO && data.getData() != null) {
             showPhotos();
             ImageView image = page.findViewWithTag("photo_preview");
-            image.setImageURI(data.getData());
+            if (image != null) image.setImageURI(data.getData());
         }
     }
 
@@ -1279,8 +1343,24 @@ public class MainActivity extends Activity {
         unregisterBackInvokedCallback();
         if (timer != null) timer.cancel();
         releaseCamera();
-        if (player != null) { player.release(); player = null; playerPrepared = false; }
-        if (browser != null) { browser.stopLoading(); browser.destroy(); browser = null; }
+        if (player != null) {
+            try {
+                player.release();
+            } catch (RuntimeException ignored) {
+            } finally {
+                player = null;
+                playerPrepared = false;
+            }
+        }
+        if (browser != null) {
+            try {
+                browser.stopLoading();
+                browser.destroy();
+            } catch (RuntimeException ignored) {
+            } finally {
+                browser = null;
+            }
+        }
         super.onDestroy();
     }
 }
